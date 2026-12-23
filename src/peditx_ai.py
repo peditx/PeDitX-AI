@@ -15,7 +15,6 @@ import shlex
 import subprocess
 import threading
 import time
-import uuid
 from getpass import getpass
 import urllib.error
 import urllib.request
@@ -151,7 +150,7 @@ def save_image_attachment(name,mime,data):
     directory=attachment_directory()
     used=sum(p.stat().st_size for p in directory.glob("*.bin") if p.is_file())
     if used+len(raw)>50_000_000: raise ValueError("Local image attachments reached the 50 MB limit. Delete saved chats to free space.")
-    attachment_id=uuid.uuid4().hex
+    attachment_id=secrets.token_hex(16)
     safe_name=Path(str(name)).name.replace("\x00","")[:180] or "image"
     data_path=directory/(attachment_id+".bin"); meta_path=directory/(attachment_id+".json")
     data_path.write_bytes(raw); os.chmod(data_path,0o600)
@@ -645,10 +644,19 @@ def api_error(what,code,body):
 
 def discover_models():
     c=load_config()
-    if not c["endpoint"] or not c["api_key"]: raise ValueError("Save the API URL and key first.")
+    # Get API key from active API source
+    api_key = c.get("api_key", "")
+    sources = c.get("api_sources", [])
+    active = c.get("active_api_source")
+    if active:
+        for src in sources:
+            if src.get("id") == active:
+                api_key = src.get("api_key", api_key)
+                break
+    if not c["endpoint"] or not api_key: raise ValueError("Save the API URL and key first.")
     base=c["endpoint"].rstrip("/")
     url=base[:-len("/chat/completions")]+"/models" if base.endswith("/chat/completions") else base+"/models"
-    req=urllib.request.Request(url,headers={"Authorization":"Bearer "+c["api_key"]},method="GET")
+    req=urllib.request.Request(url,headers={"Authorization":"Bearer "+api_key},method="GET")
     try:
         with urllib.request.urlopen(req,timeout=45) as r: result=json.loads(r.read(2_000_000))
     except urllib.error.HTTPError as e: raise ValueError(api_error("Model list request failed",e.code,e.read(4000).decode(errors="replace")))
@@ -805,6 +813,9 @@ def run_web_server():
             if self.path=="/api/config":
                 if not self._auth(): self._json({"error":"unauthorized"},401); return
                 c=load_config(); self._json({"endpoint":c["endpoint"],"model":c["model"],"mode":c["mode"],"thinking_effort":c["thinking_effort"],"workspace_path":c["workspace_path"],"has_key":bool(c["api_key"]),"api_sources":[{"id":x["id"],"name":x["name"],"endpoint":x["endpoint"],"model":x["model"],"has_key":bool(x["api_key"])} for x in c["api_sources"]],"active_api_source":c["active_api_source"],"max_tool_steps":c["max_tool_steps"],"persist_sessions":c["persist_sessions"]}); return
+            if self.path=="/api/models":
+                if not self._auth(): self._json({"error":"unauthorized"},401); return
+                self._json({"models":discover_models()}); return
             if self.path=="/api/persona":
                 if not self._auth(): self._json({"error":"unauthorized"},401); return
                 try: self._json({"documents":read_persona_docs(),"remote_url":load_config().get("remote_url",""),"remote_branch":load_config().get("remote_branch","main"),"skills":skill_catalog()})
@@ -819,7 +830,7 @@ def run_web_server():
                 session=load_sessions().get(session_id)
                 if not session: self._json({"error":"Conversation not found."},404); return
                 self._json(session); return
-            if self.path!="/": self._json({"error":"not found"},404); return
+            if urlparse(self.path).path != "/": self._json({"error":"not found"},404); return
             try: page=HTML_PATH.read_text().replace("__TOKEN__",self.token).encode()
             except OSError: self._json({"error":"UI file missing"},500); return
             self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Content-Length",str(len(page))); self.send_header("Cache-Control","no-store"); self.send_header("Content-Security-Policy","default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"); self.end_headers(); self.wfile.write(page)
