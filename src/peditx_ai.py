@@ -806,6 +806,10 @@ def run_web_server():
                 try: data=(PWA_DIR/"fonts"/"DepartureMono-Regular.woff2").read_bytes()
                 except OSError: self._json({"error":"font missing"},404); return
                 self.send_response(200); self.send_header("Content-Type","font/woff2"); self.send_header("Content-Length",str(len(data))); self.send_header("Cache-Control","public, max-age=86400"); self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(data); return
+            if self.path in {"/fonts/dana/DanaFaNum-Regular.woff2","/fonts/dana/DanaFaNum-Bold.woff2"}:
+                try: data=(PWA_DIR/"fonts"/"dana"/self.path.split("/")[-1]).read_bytes()
+                except OSError: self._json({"error":"font missing"},404); return
+                self.send_response(200); self.send_header("Content-Type","font/woff2"); self.send_header("Content-Length",str(len(data))); self.send_header("Cache-Control","public, max-age=86400"); self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(data); return
             if self.path in {"/manifest.webmanifest","/sw.js"}:
                 name="manifest.webmanifest" if self.path=="/manifest.webmanifest" else "sw.js"
                 mime="application/manifest+json; charset=utf-8" if name.startswith("manifest") else "application/javascript; charset=utf-8"
