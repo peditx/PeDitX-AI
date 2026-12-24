@@ -30,12 +30,12 @@ jobs:
         with:
           name: peditx-ai-linux
           path: |
-            src-tauri/target/release/bundle/*.AppImage
-            src-tauri/target/release/bundle/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
       - if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            src-tauri/target/release/bundle/*.AppImage
-            src-tauri/target/release/bundle/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
